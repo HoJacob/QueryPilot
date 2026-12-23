@@ -24,7 +24,7 @@ uv sync --locked
 cp -n .env.example .env
 docker compose --profile test up -d --wait
 docker compose --profile test ps
-uv run --locked uvicorn querypilot.main:app --reload
+uv run --locked uvicorn querypilot.main:create_app --factory --reload
 ```
 
 The example credentials are for disposable local use only. Keep both passwords
