@@ -1,0 +1,36 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: querypilot_dev
+      POSTGRES_USER: querypilot_dev
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - dev_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "querypilot_dev", "-d", "querypilot_dev"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  postgres-test:
+    image: postgres:17
+    profiles: [test]
+    environment:
+      POSTGRES_DB: querypilot_test
+      POSTGRES_USER: querypilot_test
+      POSTGRES_PASSWORD: ${QUERYPILOT_TEST_PASSWORD:-}
+    ports:
+      - "127.0.0.1:5434:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "querypilot_test", "-d", "querypilot_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  dev_data:
