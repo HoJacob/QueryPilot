@@ -1,5 +1,6 @@
 from uuid import UUID
 
+import pytest
 from fastapi.testclient import TestClient
 
 
@@ -108,3 +109,23 @@ def test_unique_request_ids(client: TestClient) -> None:
     assert first.status_code == 200
     assert second.status_code == 200
     assert first.json()["request_id"] != second.json()["request_id"]
+
+
+@pytest.mark.parametrize(
+    ("query", "message_fragment"),
+    [
+        ("SELEC 1", "selec"),
+        ("SELECT * FROM", "end"),
+        ("-- comment only", "statement"),
+        (";;;", "statement"),
+    ],
+)
+def test_reject_invalid_sql_syntax(
+    client: TestClient, query: str, message_fragment: str
+) -> None:
+    response = client.post("/queries", json={"query": query})
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert detail["code"] == "INVALID_SQL_SYNTAX"
+    assert message_fragment in detail["message"].lower()
