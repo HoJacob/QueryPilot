@@ -8,7 +8,7 @@ from querypilot.queries.schemas import (
     QuerySubmissionResponse,
 )
 from querypilot.queries.service import submit_query
-from querypilot.queries.validation import QuerySyntaxError
+from querypilot.queries.validation import QuerySafetyError, QuerySyntaxError
 
 router = APIRouter()
 
@@ -24,6 +24,14 @@ def create_query(submission: QuerySubmission) -> QuerySubmissionResponse:
             status_code=422,
             detail={
                 "code": "INVALID_SQL_SYNTAX",
+                "message": str(exc),
+            },
+        ) from exc
+    except QuerySafetyError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "UNSAFE_SQL",
                 "message": str(exc),
             },
         ) from exc

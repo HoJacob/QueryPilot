@@ -1,5 +1,7 @@
 """FR-002 checks PostgreSQL syntax independently of FR-003 safety rules."""
 
+from unittest.mock import patch
+
 import pytest
 from pglast import ast
 
@@ -73,3 +75,13 @@ def test_valid_non_select_syntax(query: str, statement_type: type[ast.Node]) -> 
     (statement,) = validate_syntax(query)
 
     assert isinstance(statement.stmt, statement_type)
+
+
+@pytest.mark.parametrize(
+    "query", ["\x00SELECT 1", "SELECT 1\x00; DELETE FROM users", "SELECT 'a\x00b'"]
+)
+def test_nul_rejected_before_parsing(query: str) -> None:
+    with patch("querypilot.queries.validation.parse_sql") as parse:
+        with pytest.raises(QuerySyntaxError, match="NUL"):
+            validate_syntax(query)
+        parse.assert_not_called()

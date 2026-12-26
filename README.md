@@ -69,3 +69,38 @@ CI runs independent quality and integration jobs on pull requests and pushes to 
 Application code lives in `src/querypilot`. Keep changes tied to approved
 acceptance criteria. Use `uv add` or `uv add --dev` for dependencies and review
 pyproject.toml and uv.lock together. See [AGENTS.md](AGENTS.md) for conventions.
+
+## SQL validation and future database safeguards
+
+FR-002 rejects embedded NUL characters before parsing. FR-003 checks the parsed
+statement tree without connecting to PostgreSQL. It rejects standalone VALUES,
+TABLESAMPLE at any depth and explicit operator schemas outside pg_catalog.
+Nested VALUES and set operations remain eligible for the same safety checks.
+Standard TRIM syntax maps to pg_catalog.btrim, ltrim or rtrim.
+
+Standalone TABLE rejection is deferred. The parser represents TABLE and an
+equivalent SELECT * with the same tree structure. A future check could use
+pglast.scan on the original SQL and the root relation's source position to
+identify TABLE syntax without matching keywords in comments or literals.
+
+### FR-004 environment requirements (planned)
+
+AST checks alone cannot guarantee read-only execution. Before executing either
+submitted SQL or generated rewrites, require the following controls.
+
+- Use an authorized isolated database and a restricted, non-owner role with
+  only necessary read and execution privileges. Deny object creation, including
+  temporary objects, and access to untrusted schemas and objects.
+- Fix the search_path to trusted schemas with pg_catalog first. Review views,
+  extensions and other objects reachable through approved relations.
+- Verify resolved functions and operators, including overloads and argument
+  types. Ordinary arithmetic and comparisons can resolve to custom operators.
+  Check explicit and implicit casts, custom types and their conversion and I/O
+  functions. A permitted name alone does not establish safe behavior.
+- Enforce read-only transactions and bound statement time, lock waits, memory,
+  temporary storage, concurrency and result sizes.
+
+See PostgreSQL 17 documentation on [schemas](https://www.postgresql.org/docs/17/ddl-schemas.html),
+[operator resolution](https://www.postgresql.org/docs/17/typeconv-oper.html),
+[function resolution](https://www.postgresql.org/docs/17/typeconv-func.html)
+and [transaction access modes](https://www.postgresql.org/docs/17/sql-set-transaction.html).
