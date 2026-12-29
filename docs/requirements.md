@@ -90,24 +90,39 @@ Query optimization must not compromise database integrity, security, or resource
 
 **Description:**
 
-The system shall associate each optimization request with an authorized, isolated PostgreSQL database environment and verify its availability before initiating the optimization workflow.
+The system shall associate each optimization request with an authorized, isolated PostgreSQL database environment identified by an environment ID. The system shall verify environment availability, accessibility, and query resolvability before initiating the optimization workflow.
+
+The system shall maintain a server-controlled registry of authorized database environments, allowing the optimization engine to operate independently of how individual environments are provisioned.
 
 **Rationale:**
 
-Database inspection, query execution, and optimization experiments require a consistent and controlled database environment. Isolation protects external databases and supports reproducible benchmarking.
+Database inspection, query execution, and optimization experiments require consistent, controlled, and reproducible database environments. Environment abstraction enables extensibility, while isolation and baseline preservation protect database integrity and prevent experimental changes from affecting subsequent optimization requests.
 
 **Priority:** Must Have
 
 **Acceptance Criteria:**
 
-* The system associates each optimization request with an authorized PostgreSQL database environment.  
+* The system associates each optimization request with an authorized environment ID.  
+* The system resolves environment IDs through a server-controlled environment registry.  
+* The system rejects unknown or unauthorized environment IDs.  
+* The system does not accept arbitrary database connection credentials or connection strings from users or agents within the MVP.  
 * The system verifies database connectivity and availability before initiating analysis.  
 * The system verifies that referenced database objects exist and are accessible.  
 * The system rejects queries that cannot be resolved against the designated database schema.  
-* The system ensures that database inspection, query execution, and benchmarking occur within the designated environment.  
-* The system prevents access to unauthorized database environments.  
-* The system reports database connectivity, accessibility, and query resolution failures.  
+* The system performs semantic validation without executing the submitted query.  
+* The system uses restricted database credentials and controlled connection settings.  
+* The system associates subsequent database operations with the authorized environment selected for the request.  
+* The system preserves a reproducible, immutable dataset baseline.  
+* The system prevents unauthorized modifications to the baseline environment.  
+* The system reports environment selection, connectivity, accessibility, and query resolution failures.  
 * The system initiates the optimization workflow only after all required input and environment validations have passed.
+
+**Downstream Architectural Constraints:**
+
+* Optimization experiments shall operate on isolated, disposable environments derived from an equivalent baseline dataset.  
+* Experimental changes shall not affect other optimization requests or the immutable baseline.  
+* Baseline and experimental environments shall use equivalent initial data and schema states.  
+* Future database inspection, execution, and benchmarking tools shall operate through the authorized environment abstraction.
 
 **Traceability:** Project Intent — Safety before autonomy; demonstrate reproducible performance improvements through controlled benchmarking.
 
