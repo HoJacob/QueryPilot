@@ -1,9 +1,13 @@
 """FR-003 safety checks on the AST returned by FR-002."""
 
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
+from pydantic import SecretStr
 
+from querypilot.config import Settings
+from querypilot.database.environments import build_environment_registry
+from querypilot.database.semantic import validate_semantics
 from querypilot.queries import service
 from querypilot.queries.schemas import QuerySubmission
 from querypilot.queries.validation import (
@@ -165,15 +169,32 @@ def test_unapproved_qualification(function: str) -> None:
         validate_safety(statements)
 
 
-def test_submission_reuses_syntax_tree() -> None:
-    submission = QuerySubmission(query="SELECT 1")
+def test_submission_reuses_syntax_tree(db_connect: Mock) -> None:
+    settings = Settings(
+        _env_file=None,
+        auction_port=5434,
+        auction_database="querypilot_test",
+        reader_password=SecretStr("unit-only"),
+    )
+    registry = build_environment_registry(settings)
+    submission = QuerySubmission(environment_id="auction", query="SELECT 1")
     statements = validate_syntax(submission.query)
 
     with (
         patch.object(service, "validate_syntax", return_value=statements) as parse,
         patch.object(service, "validate_safety", wraps=validate_safety) as check,
+        patch.object(
+            service, "validate_semantics", wraps=validate_semantics
+        ) as semantic,
     ):
-        service.submit_query(submission)
+        service.submit_query(submission, settings, registry)
+    semantic.assert_called_once_with(
+        db_connect.return_value,
+        submission.query,
+        statements,
+        registry.resolve("auction"),
+    )
+    assert semantic.call_args.args[2] is statements
 
     parse.assert_called_once_with(submission.query)
     check.assert_called_once()

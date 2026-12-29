@@ -1,9 +1,20 @@
 # QueryPilot
 
 QueryPilot aims to investigate PostgreSQL query performance and validate proposed
-optimizations with reproducible measurements. Milestone 0 provides the application
-shell, isolated databases, tests and CI. The only custom route is `GET /health`.
-Query submission, validation, optimization, Claude, React and TPC-H are future work.
+optimizations with reproducible measurements. `GET /health` checks application
+liveness without a database. `POST /queries` requires a registered environment
+and the original SQL, for example:
+
+```json
+{"environment_id": "auction", "query": "SELECT name FROM items;"}
+```
+
+A successful response contains the request UUID, resolved environment ID,
+unchanged query and status `received`. This confirms validation only. No
+submitted query is executed and no performance measurements are collected.
+Invalid submissions, unknown environments and semantic failures return 422.
+Unauthorized objects return 403. Database availability or session verification
+failures return 503. Do not send connection settings or credentials.
 
 See the [intent](docs/intent.md), [requirements](docs/requirements.md) and
 [accepted architecture decisions](docs/adr/).
@@ -104,3 +115,30 @@ See PostgreSQL 17 documentation on [schemas](https://www.postgresql.org/docs/17/
 [operator resolution](https://www.postgresql.org/docs/17/typeconv-oper.html),
 [function resolution](https://www.postgresql.org/docs/17/typeconv-func.html)
 and [transaction access modes](https://www.postgresql.org/docs/17/sql-set-transaction.html).
+
+## Managed auction dataset
+
+The [FR-004 auction baseline](datasets/auction/README.md) includes the schema,
+deterministic seed, initialization safeguards and example queries. The integration
+suite loads it twice on the dedicated test instance and rolls both loads back.
+Starting Compose does not install the dataset into an existing database.
+
+## Restricted auction reader
+
+See [reader provisioning](database/roles/README.md) for the separate owner
+operation, database-wide PUBLIC privilege changes and dedicated test procedure.
+Automated tests provision only the isolated test service. They generate a
+temporary reader password if QUERYPILOT_TEST_READER_PASSWORD is absent.
+
+## Reader connection lifecycle
+
+FR-004's `open_connection(environment, settings)` takes a registry-resolved
+environment and uses QUERYPILOT_READER_PASSWORD for the restricted reader.
+The password is required only when connecting. Before yielding the connection,
+the helper checks the database, login and active roles, read-only transaction,
+effective search path (pg_catalog, then the configured schema), 10-second
+statement timeout and 2-second lock timeout. Leaving the context closes the
+session even on errors. The query route checks syntax, safety and environment
+registration before connecting, verifies relation permissions through catalog
+lookups, then prepares the submitted SQL without executing it.
+Integration tests explicitly supply the dedicated test endpoint and reader secret.
